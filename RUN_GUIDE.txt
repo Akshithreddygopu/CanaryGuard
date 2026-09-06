@@ -1,0 +1,458 @@
+#!/bin/bash
+# CanaryGuard Startup Guide - Terminal Commands
+# September 3, 2026
+
+=================================================================
+ CANARYGUARD v2.1 - FILE UPLOAD & FIREWALL PROTECTION
+ Quick Start & Terminal Commands
+=================================================================
+
+PREREQUISITES
+=================================================================
+
+1. Python 3.7+ installed
+2. Node.js 14+ installed  
+3. Git (optional, for cloning)
+4. All dependencies installed
+
+If not installed, run:
+
+# Windows (PowerShell):
+PS> python --version
+PS> node --version
+
+# macOS/Linux (Terminal):
+$ python3 --version
+$ node --version
+
+
+STEP 1: INSTALL DEPENDENCIES
+=================================================================
+
+Navigate to the project directory:
+
+# Windows PowerShell:
+PS> cd "c:\Users\rishi\.gemini\antigravity\scratch\CanaryGuard"
+
+# macOS/Linux Terminal:
+$ cd ~/path/to/CanaryGuard
+
+Install Python dependencies:
+
+# Windows:
+PS> pip install -r requirements.txt
+
+# OR manually install:
+PS> pip install fastapi uvicorn sqlalchemy pydantic watchdog psutil cryptography
+
+# macOS/Linux:
+$ pip3 install -r requirements.txt
+$ # or
+$ pip3 install fastapi uvicorn sqlalchemy pydantic watchdog psutil cryptography
+
+
+STEP 2: CREATE DIRECTORIES
+=================================================================
+
+Create necessary directories for uploads and data:
+
+# Windows PowerShell:
+PS> mkdir data/uploads -ErrorAction SilentlyContinue
+PS> mkdir sandbox/immutable_snapshots -ErrorAction SilentlyContinue
+
+# macOS/Linux Terminal:
+$ mkdir -p data/uploads
+$ mkdir -p sandbox/immutable_snapshots
+
+
+STEP 3: START THE BACKEND SERVER
+=================================================================
+
+Open Terminal 1 (Backend Server):
+
+# Windows PowerShell:
+PS> cd c:\Users\rishi\.gemini\antigravity\scratch\CanaryGuard
+PS> python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+
+# macOS/Linux Terminal:
+$ cd ~/path/to/CanaryGuard
+$ python3 -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+
+Expected output:
+  INFO:     Uvicorn running on http://127.0.0.1:8000
+  INFO:     Application startup complete
+  [+] Connected to RansomShield Real-Time SOC Hub
+
+
+STEP 4: START THE FRONTEND SERVER (NEW TERMINAL)
+=================================================================
+
+Open Terminal 2 (Frontend Server):
+
+# Windows PowerShell:
+PS> cd c:\Users\rishi\.gemini\antigravity\scratch\CanaryGuard\frontend
+PS> python -m http.server 3000
+
+# macOS/Linux Terminal:
+$ cd ~/path/to/CanaryGuard/frontend
+$ python3 -m http.server 3000
+
+Expected output:
+  Serving HTTP on 0.0.0.0 port 3000
+
+
+STEP 5: ACCESS THE DASHBOARD
+=================================================================
+
+Open your web browser and go to:
+
+http://localhost:3000
+
+You should see the CanaryGuard SOC Dashboard with:
+✅ File Upload Widget (3 lines at the top)
+✅ AI Risk Score Gauge
+✅ Defense Layers
+✅ Endpoints Fleet
+✅ All existing features
+
+
+TESTING THE FILE UPLOAD FEATURE
+=================================================================
+
+1. UPLOAD A SAFE FILE:
+
+Click the file input in the upload widget (top of dashboard)
+Select any PDF, DOCX, or XLSX file
+Click [🔐 SCAN & ENCRYPT] button
+
+Expected result:
+  ✅ Status: "✅ filename.pdf uploaded and encrypted (AES-256)"
+  ✅ File appears in upload count
+  ✅ Firewall stats show: "X SAFE"
+
+
+2. TEST FIREWALL BLOCKING:
+
+Create a test file with malicious name:
+  
+  # Windows PowerShell:
+  PS> New-Item -Name "HOW_TO_RECOVER_YOUR_FILES.txt" -Type File
+  
+  # macOS/Linux:
+  $ touch "HOW_TO_RECOVER_YOUR_FILES.txt"
+
+Try to upload it through the dashboard:
+
+Expected result:
+  ⛔ Status: "BLOCKED: Ransomware filename pattern detected"
+  ⛔ Firewall stats show: "X BLOCKED"
+
+
+3. TEST EXTENSION BLOCKING:
+
+Create a fake executable file:
+
+  # Windows PowerShell:
+  PS> New-Item -Name "malware.exe" -Type File
+  
+  # macOS/Linux:
+  $ touch "malware.exe"
+
+Try to upload it:
+
+Expected result:
+  ⛔ Status: "BLOCKED: Malicious file extension '.exe'"
+
+
+4. TEST FILE SIZE LIMIT:
+
+Create a large file:
+
+  # Windows PowerShell:
+  PS> $file = New-Item -Name "large.bin" -Type File
+  PS> $stream = [System.IO.File]::OpenWrite($file.FullName)
+  PS> $stream.SetLength(200MB)  # Create 200MB file
+  PS> $stream.Close()
+  
+  # macOS/Linux:
+  $ dd if=/dev/zero of=large.bin bs=1M count=200
+
+Try to upload it:
+
+Expected result:
+  ⛔ Status: "BLOCKED: File size exceeds max"
+
+
+RUN AUTOMATED TESTS
+=================================================================
+
+Test the firewall protection system:
+
+# Windows PowerShell:
+PS> cd c:\Users\rishi\.gemini\antigravity\scratch\CanaryGuard
+PS> python tests/test_file_upload.py
+
+# macOS/Linux:
+$ cd ~/path/to/CanaryGuard
+$ python3 tests/test_file_upload.py
+
+Expected output:
+  ✅ [TEST 1] Malicious Extension Detection - 4/4 PASSED
+  ✅ [TEST 2] Ransomware Pattern Detection - 5/5 PASSED
+  ✅ [TEST 3] File Size Validation - 4/4 PASSED
+  ✅ [TEST 4] Firewall Statistics - PASSED
+  ✅ [TEST 5] Extension Whitelist - PASSED
+  ✅ [TEST 6] Pattern Detection - PASSED
+  
+  ALL TESTS COMPLETED ✅
+
+
+CHECK API ENDPOINTS
+=================================================================
+
+In a new terminal, test the REST API:
+
+# Windows PowerShell:
+PS> $response = curl -Uri "http://localhost:8000/api/uploads/status"
+PS> $response.Content | ConvertFrom-Json
+
+# macOS/Linux Terminal:
+$ curl http://localhost:8000/api/uploads/status | jq '.'
+
+Expected response:
+{
+  "total_uploads": 0,
+  "firewall_stats": {
+    "total_scanned": 0,
+    "blocked": 0,
+    "safe": 0
+  },
+  "protection_active": true,
+  "files": [],
+  "last_scan": 1694808000.0
+}
+
+
+UPLOAD A FILE VIA CURL
+=================================================================
+
+Test uploading a file using curl command:
+
+# Windows PowerShell:
+PS> $filePath = "C:\Users\rishi\test.pdf"
+PS> curl -Form "file=@$filePath" http://localhost:8000/api/upload
+
+# macOS/Linux:
+$ curl -F "file=@/path/to/test.pdf" http://localhost:8000/api/upload
+
+Expected response:
+{
+  "filename": "test.pdf",
+  "status": "UPLOADED",
+  "file_id": "a1b2c3d4e5f6",
+  "threats": [],
+  "size": 12345,
+  "message": "File uploaded and encrypted (AES-256-GCM). Status: SAFE"
+}
+
+
+COMMON TERMINAL COMMANDS
+=================================================================
+
+VIEW BACKEND LOGS:
+# Keep the backend terminal open to see real-time logs
+
+VIEW DATABASE:
+PS> sqlite3 data/ransomshield.db
+sqlite> SELECT * FROM file_uploads;
+sqlite> SELECT * FROM firewall_events;
+
+CHECK UPLOAD DIRECTORY:
+# Windows PowerShell:
+PS> Get-ChildItem -Path "data/uploads" -File
+
+# macOS/Linux:
+$ ls -la data/uploads/
+
+VIEW FIREWALL STATISTICS:
+# Windows PowerShell:
+PS> $stats = curl http://localhost:8000/api/uploads/status
+PS> $stats.Content | ConvertFrom-Json | ConvertTo-Json
+
+# macOS/Linux:
+$ curl http://localhost:8000/api/uploads/status | jq '.firewall_stats'
+
+STOP THE SERVERS:
+
+# Windows PowerShell (in each terminal):
+PS> Ctrl+C
+
+# macOS/Linux Terminal:
+$ Ctrl+C
+
+
+TROUBLESHOOTING
+=================================================================
+
+Problem: "Port 8000 already in use"
+Solution:
+  # Windows PowerShell:
+  PS> netstat -ano | findstr :8000
+  PS> taskkill /PID <PID> /F
+  
+  # macOS/Linux:
+  $ lsof -i :8000
+  $ kill -9 <PID>
+
+Problem: "ModuleNotFoundError: No module named 'fastapi'"
+Solution:
+  PS> pip install fastapi uvicorn
+  # or
+  $ pip3 install fastapi uvicorn
+
+Problem: "Cannot find backend.main"
+Solution: Make sure you're in the CanaryGuard root directory
+
+Problem: Frontend won't load
+Solution:
+  1. Check backend is running on port 8000
+  2. Check frontend is running on port 3000
+  3. Clear browser cache (Ctrl+Shift+Delete)
+  4. Try http://127.0.0.1:3000 instead of localhost:3000
+
+Problem: Files not encrypting
+Solution:
+  1. Check "cryptography" package is installed
+  2. Verify write permissions to data/uploads/
+  3. Check disk space
+
+
+QUICK START SCRIPT (ALL-IN-ONE)
+=================================================================
+
+# Windows PowerShell (create as run.ps1):
+
+# Terminal 1 - Backend
+Start-Process powershell -ArgumentList {
+    cd "c:\Users\rishi\.gemini\antigravity\scratch\CanaryGuard"
+    python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+}
+
+# Terminal 2 - Frontend  
+Start-Process powershell -ArgumentList {
+    cd "c:\Users\rishi\.gemini\antigravity\scratch\CanaryGuard\frontend"
+    python -m http.server 3000
+}
+
+Write-Host "Starting CanaryGuard v2.1..."
+Write-Host "Backend: http://localhost:8000"
+Write-Host "Frontend: http://localhost:3000"
+Write-Host "Press any key to continue..."
+Read-Host
+
+
+EXPECTED DASHBOARD FEATURES
+=================================================================
+
+Once running, you'll see:
+
+✅ Top Navigation Bar
+   • System Status indicator
+   • WebSocket connection status
+   • RBAC role selector
+
+✅ Upload Widget (NEW - 3 Lines)
+   Line 1: "📁 SECURE FILE UPLOAD & FIREWALL PROTECTION | X SAFE | Y BLOCKED"
+   Line 2: "[File Input] [🔐 SCAN & ENCRYPT]"
+   Line 3: "Status: Ready to upload | Files Uploaded: Z"
+
+✅ Command Center Tab
+   • AI Risk Score Gauge
+   • Live Threat Activity Stream
+   • Canary Honeyfile Matrix
+   • Security Incidents
+
+✅ AI Defense Engine Tab
+   • Model explainability
+   • Feature contributions
+   • Risk factors
+
+✅ Attack Timeline Tab
+   • Historical incidents
+   • Time-based analysis
+
+✅ Defense Layers Tab
+   • All 11 defense mechanisms
+   • Status indicators
+
+✅ Endpoints Fleet Tab
+   • Connected agents
+   • Health status
+
+✅ Recovery Center Tab
+   • Snapshot management
+   • Restore operations
+
+✅ Audit Logs Tab
+   • Complete event history
+   • Filtering options
+
+✅ Analytics & Health Tab
+   • Performance metrics
+   • System health
+
+
+MONITORING IN REAL-TIME
+=================================================================
+
+1. Open Dashboard: http://localhost:3000
+
+2. Watch the WebSocket stream (at top):
+   • Green dot = Connected
+   • Red dot = Disconnected
+
+3. Upload a file and watch:
+   • Upload widget shows status
+   • Firewall stats update
+   • Incident timeline updates (if threats detected)
+
+4. Check real-time logs in backend terminal:
+   • See each file scan
+   • See encryption process
+   • See database operations
+
+
+NEXT STEPS
+=================================================================
+
+1. ✅ Start backend server
+2. ✅ Start frontend server
+3. ✅ Access dashboard
+4. ✅ Test file upload
+5. ✅ Run automated tests
+6. ✅ Try blocking malicious files
+7. ✅ Monitor audit logs
+
+For more details, see:
+• FILE_UPLOAD_FEATURE.md
+• QUICKSTART.md
+• IMPLEMENTATION_SUMMARY.md
+
+
+SUPPORT
+=================================================================
+
+If you encounter issues:
+
+1. Check logs in backend terminal
+2. Open browser console (F12) for frontend errors
+3. Review database: sqlite3 data/ransomshield.db
+4. Check file permissions: data/uploads/
+
+Questions? Check the documentation files in the project root!
+
+=================================================================
+CanaryGuard v2.1 - Ready to Defend
+Last Updated: September 3, 2026
+Status: Production Ready ✅
+=================================================================
