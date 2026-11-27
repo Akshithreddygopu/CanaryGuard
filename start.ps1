@@ -1,68 +1,37 @@
-# CanaryGuard Quick Start - Windows PowerShell
-# Run this script to start both backend and frontend servers
+# CanaryGuard launcher for Windows PowerShell.
+# Run: .\start.ps1
 
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "  CanaryGuard v2.1" -ForegroundColor Cyan
-Write-Host "  File Upload & Firewall Protection" -ForegroundColor Cyan
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host ""
-
+$ErrorActionPreference = "Stop"
+# Keep native command exit codes explicit; do not let PowerShell turn a
+# non-zero exit into a terminating error before we can inspect $LASTEXITCODE.
+$PSNativeCommandUseErrorActionPreference = $false
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $projectRoot
 
-Write-Host "Project Root: $projectRoot" -ForegroundColor Green
+Write-Host ""
+Write-Host "========================================" -ForegroundColor Cyan
+Write-Host "  CanaryGuard 2.0" -ForegroundColor Cyan
+Write-Host "  Ransomware deception and recovery demo" -ForegroundColor Cyan
+Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
-Write-Host "Creating directories..." -ForegroundColor Yellow
-New-Item -ItemType Directory -Path "data/uploads" -ErrorAction SilentlyContinue | Out-Null
-New-Item -ItemType Directory -Path "sandbox/immutable_snapshots" -ErrorAction SilentlyContinue | Out-Null
-Write-Host "Directories ready" -ForegroundColor Green
-
-Write-Host ""
-Write-Host "Checking Python installation..." -ForegroundColor Yellow
-try {
-    $pythonVersion = python --version 2>&1
-    Write-Host "Python: $pythonVersion" -ForegroundColor Green
-}
-catch {
-    Write-Host "Python not found. Please install Python 3.9+ and try again." -ForegroundColor Red
+$python = Get-Command python -ErrorAction SilentlyContinue
+if (-not $python) {
+    Write-Host "Python was not found on PATH. Install Python 3.10+ first." -ForegroundColor Red
     exit 1
 }
 
-Write-Host ""
-Write-Host "Checking packages..." -ForegroundColor Yellow
-$packages = @("fastapi", "uvicorn", "sqlalchemy", "pydantic", "python-multipart", "watchdog", "psutil", "cryptography")
-foreach ($package in $packages) {
-    $importName = if ($package -eq "python-multipart") { "multipart" } else { $package }
-    try {
-        python -c "import $importName" 2>$null | Out-Null
-        Write-Host "OK $package" -ForegroundColor Green
-    }
-    catch {
-        Write-Host "Installing $package..." -ForegroundColor Yellow
-        pip install $package | Out-Null
+python -c "import fastapi, uvicorn, watchdog, psutil, cryptography, multipart" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Installing dependencies..." -ForegroundColor Yellow
+    python -m pip install -r requirements.txt
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Dependency installation failed." -ForegroundColor Red
+        exit 1
     }
 }
 
+Write-Host "Starting CanaryGuard on http://127.0.0.1:8000" -ForegroundColor Green
+Write-Host "Press Ctrl+C to stop." -ForegroundColor Gray
 Write-Host ""
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "Starting CanaryGuard Servers" -ForegroundColor Cyan
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host ""
-
-$backendCommand = "cd `"$projectRoot`"; Write-Host 'Backend server starting on http://localhost:8001'; python -m uvicorn backend.main:app --host 127.0.0.1 --port 8001 --reload"
-Write-Host "Starting backend on port 8001..." -ForegroundColor Cyan
-Start-Process powershell.exe -ArgumentList @('-NoExit', '-Command', $backendCommand)
-
-Start-Sleep -Seconds 2
-
-Write-Host ""
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "CanaryGuard is running!" -ForegroundColor Green
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "Dashboard: http://localhost:8001" -ForegroundColor Yellow
-Write-Host "API Docs:  http://localhost:8001/docs" -ForegroundColor Yellow
-Write-Host ""
-Write-Host "Press Enter to close this message window. The servers will continue running." -ForegroundColor Gray
-Read-Host | Out-Null
+python run_demo.py

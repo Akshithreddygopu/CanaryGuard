@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>CanaryGuard · Operator login</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="login-body">
+  <div class="scanline" aria-hidden="true"></div>
+
+  <main class="login-shell">
+    <div class="login-brand">
+      <div class="logo-mark">CG</div>
+      <div>
+        <h1>CanaryGuard</h1>
+        <p>Restricted operator console</p>
+      </div>
+    </div>
+
+    <form id="login-form" class="login-card" autocomplete="off">
+      <h2>Access token</h2>
+      <p class="subtle">
+        This console requires the operator token from your local
+        <code>.env</code> file. All attempts are logged.
+      </p>
+      <label for="token">Operator token</label>
+      <input id="token" name="token" type="password" required minlength="8"
+             placeholder="Paste your CANARYGUARD_ADMIN_TOKEN" autocomplete="off" />
+      <button id="login-btn" class="btn btn-safe" type="submit">Unlock console</button>
+      <p id="login-status" class="subtle" role="status">Waiting for credentials…</p>
+      <p class="hint">
+        No username is requested. Tokens are compared in constant time, failed
+        attempts are rate-limited, and decoy tokens raise a critical alert.
+      </p>
+    </form>
+
+    <p class="login-foot">
+      CanaryGuard 2.0 · local demo ·
+      <a href="/api/health">health</a>
+    </p>
+  </main>
+
+  <script src="/static/login.js" defer></script>
+</body>
+</html>

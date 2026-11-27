@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="CanaryGuard ransomware deception and recovery dashboard" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>CanaryGuard · SOC Console</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="scanline" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark">CG</div>
+      <div>
+        <h1>CanaryGuard</h1>
+        <p>Deception-driven ransomware defense</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span id="status-pill" class="pill pill-neutral">STARTING</span>
+      <span class="ws-state"><span id="ws-dot" class="dot"></span><span id="ws-label">connecting</span></span>
+      <span id="clock" class="clock">--:--:--</span>
+      <button id="btn-logout" class="btn btn-small btn-ghost" type="button">Lock</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card risk-card">
+      <div class="card-head">
+        <h2>Threat score</h2>
+        <span id="model-label" class="subtle">model: —</span>
+      </div>
+      <div class="risk-body">
+        <div id="risk-gauge" class="gauge" style="--score:0%;--gauge-color:#38d996">
+          <div class="gauge-inner">
+            <strong id="risk-score">0</strong>
+            <span>%</span>
+          </div>
+        </div>
+        <div class="risk-meta">
+          <div id="risk-level" class="level level-normal">NORMAL</div>
+          <p id="recommendation" class="subtle">Waiting for telemetry…</p>
+          <div class="thresholds">
+            <span>Alert ≥ <b id="alert-threshold">60</b></span>
+            <span>Contain ≥ <b id="contain-threshold">80</b></span>
+          </div>
+        </div>
+      </div>
+      <div id="risk-factors" class="factor-list"></div>
+    </section>
+
+    <section class="card canary-card">
+      <div class="card-head">
+        <h2>Honeyfile matrix</h2>
+        <span class="subtle"><span id="canary-count">0/0</span> armed</span>
+      </div>
+      <div id="canary-grid" class="canary-grid"></div>
+      <p class="hint">Any write or rename to a decoy is treated as a high-confidence incident.</p>
+    </section>
+
+    <section class="card actions-card">
+      <div class="card-head"><h2>Demo controls</h2></div>
+      <div class="button-row">
+        <button id="btn-benign" class="btn btn-safe">Simulate benign work</button>
+        <button id="btn-attack" class="btn btn-danger">Simulate ransomware</button>
+      </div>
+      <div class="button-row">
+        <button id="btn-snapshot" class="btn">Create snapshot</button>
+        <button id="btn-restore" class="btn btn-safe">Restore clean state</button>
+      </div>
+      <div class="contain-row">
+        <input id="contain-pid" type="number" min="1" placeholder="PID (optional)" />
+        <button id="btn-contain" class="btn btn-warn">Contain process</button>
+      </div>
+      <div id="sim-result" class="sim-result">No simulation run yet.</div>
+      <p class="hint">Simulations only touch the sandbox. Process termination is simulated unless explicitly enabled.</p>
+    </section>
+
+    <section class="card upload-card">
+      <div class="card-head">
+        <h2>Secure upload</h2>
+        <span class="subtle"><span id="upload-stats">0 scanned · 0 blocked</span></span>
+      </div>
+      <div class="upload-controls">
+        <input id="file-input" type="file" multiple />
+        <button id="upload-btn" class="btn">Scan &amp; encrypt</button>
+      </div>
+      <p id="upload-status" class="subtle">Ready to upload.</p>
+      <p class="hint">Files are checked for executable extensions, ransomware names, size and entropy before AES-256-GCM storage.</p>
+    </section>
+
+    <section class="card incidents-card">
+      <div class="card-head">
+        <h2>Incidents</h2>
+        <div class="head-actions">
+          <button id="btn-explain" class="btn btn-small" type="button">AI explain</button>
+          <span id="incident-count" class="badge">0</span>
+        </div>
+      </div>
+      <div id="ai-result" class="ai-result">Run a simulation, then ask the AI advisor for a summary.</div>
+      <div id="incident-list" class="incident-list"></div>
+    </section>
+
+    <section class="card snapshots-card">
+      <div class="card-head">
+        <h2>Snapshot vault</h2>
+        <span id="snapshot-count" class="badge">0</span>
+      </div>
+      <div class="restore-row">
+        <select id="restore-select" aria-label="Snapshot to restore"></select>
+        <button id="btn-restore-selected" class="btn btn-small">Restore</button>
+      </div>
+      <div id="snapshot-list" class="snapshot-list"></div>
+    </section>
+
+    <section class="card audit-card">
+      <div class="card-head">
+        <h2>Audit ledger</h2>
+        <span id="audit-chain" class="subtle">chain: —</span>
+      </div>
+      <div id="audit-list" class="audit-list"></div>
+    </section>
+
+    <section class="card layers-card">
+      <div class="card-head"><h2>Defense layers</h2></div>
+      <div id="layer-grid" class="layer-grid"></div>
+      <p class="hint">Monitored folder: <code id="monitored-dir">—</code></p>
+    </section>
+
+    <section class="card security-card">
+      <div class="card-head">
+        <h2>Security posture</h2>
+        <span id="security-state" class="pill pill-ok">HARDENED</span>
+      </div>
+      <div id="security-grid" class="security-grid"></div>
+      <div id="security-feed" class="security-feed"></div>
+      <p class="hint">
+        Decoy paths and honeytokens record every probe. Authentication, rate limits
+        and a strict Content-Security-Policy protect the console itself.
+      </p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>CanaryGuard 2.0 · local demo</span>
+    <span id="last-event">No events yet</span>
+  </footer>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

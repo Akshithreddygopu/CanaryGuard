@@ -1,0 +1,1 @@
+"""CanaryGuard test suite."""

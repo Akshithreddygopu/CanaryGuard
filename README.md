@@ -1,185 +1,183 @@
-# CanaryGuard: AI-Powered Autonomous Ransomware Deception & Defense Platform
+# CanaryGuard
 
-![CanaryGuard SOC Banner](https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=1200&q=80)
+CanaryGuard is a local reference implementation of a deception-driven ransomware
+response workflow:
 
-[![Python](https://img.shields.io/badge/Python-3.7%2B-blue.svg)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.103-green.svg)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/React-18-61dafb.svg)](https://react.dev)
-[![Scikit-Learn](https://img.shields.io/badge/ML-RandomForest-orange.svg)](https://scikit-learn.org)
-[![AES-256](https://img.shields.io/badge/Encryption-AES--256--GCM-red.svg)](https://cryptography.io)
+> **decoys trip → behaviour is scored → the process is isolated → a clean snapshot is restored**
 
-> **"Attack → Early Canary Trigger → AI Detection → Containment → Snapshot / Recovery"**
+It is built as a small, readable demo: a Python agent watches a sandbox folder,
+a FastAPI backend serves the API and dashboard, and a zero-build web UI shows
+live telemetry. The console itself is hardened with session authentication,
+rate limiting, strict browser headers and deception surfaces. It is **not** a
+production EDR product; see [Security and limitations](docs/SECURITY.md).
 
-CanaryGuard is an endpoint detection and response (EDR) platform designed to halt ransomware attacks *before* widespread encryption damages business data. By pairing **proactive deception (decoy honeyfiles)** with **continuous behavioral anomaly detection (Shannon entropy, IOPS rate, mass renaming)**, CanaryGuard achieves sub-second detection, automated rogue process quarantine, immutable AES-256 point-in-time snapshots, and one-click self-healing file recovery.
+## What is implemented
 
----
+- **Honeyfile deception** — four decoy documents are planted in the protected
+  folder. Any write, rename or delete is treated as a high-confidence signal.
+- **Behavioural scoring** — a 15-second rolling window combines canary hits,
+  ransomware-style extensions, Shannon entropy, bulk renames, write/deletes,
+  entropy deltas and process-name suspicion. A local Random Forest is blended in
+  when `data/model.pkl` exists; the transparent weighted model is the fallback.
+- **Containment** — process suspension/termination with PID-reuse checks. It is
+  **simulated by default**; real termination requires an explicit opt-in.
+- **Encrypted snapshots** — AES-256-GCM objects with SHA-256 verification, a
+  manifest, purge of `.locked` artifacts and one-click restore.
+- **Upload firewall** — extension, filename-pattern, size and entropy checks
+  before AES-256-GCM encryption at rest.
+- **Hash-chained audit ledger** — every action is appended to SQLite with a
+  SHA-256 chain and can be verified from the API/dashboard.
+- **Console hardening** — operator login with an HMAC-signed HttpOnly cookie or
+  constant-time API token, login throttling, per-client rate limits, same-origin
+  mutation checks, CSP and strict security headers.
+- **Deception surfaces** — fake `.env`, admin console and API-key endpoints log
+  every probe, and every credential they issue is a honeytoken that raises a
+  critical alert when replayed.
+- **Incident explainer** — optional NVIDIA NIM summary of a redacted incident
+  (score, level, factor labels and counts only — never paths, PIDs or hosts).
+- **Safe simulators** — benign office edits and a ransomware-shaped attack that
+  only writes inside the sandbox.
 
-## 1. System Architecture
+## Quick start
 
-```mermaid
-flowchart TD
-    subgraph Endpoint ["Endpoint Agent (Python + Watchdog + psutil)"]
-        FSMon["Watchdog FS Monitor"]
-        CanaryMon["Decoy Honeyfiles Tracker"]
-        ProcMon["Process & Telemetry Engine"]
-        EntropyCalc["Shannon Entropy Analyzer"]
-        FeatureAgg["Rolling Window Feature Vectorizer"]
-        MLModel["RandomForest Risk Classifier"]
-        Containment["Containment Engine (Kill/Suspend/ACL)"]
-        Recovery["Self-Healing Recovery Engine"]
-    end
+Requires Python 3.10+.
 
-    subgraph Backend ["FastAPI Management Server"]
-        API["FastAPI REST Endpoints"]
-        WS["WebSocket Notification Hub"]
-        DB[(SQLite Tamper-Evident DB)]
-        SnapEngine["AES-256 Immutable Snapshot Vault"]
-    end
-
-    subgraph Dashboard ["React SOC Analyst Dashboard"]
-        UI_Gauge["Live Threat Gauge & Scorecard"]
-        UI_Alerts["Real-time Incident & Alert Feed"]
-        UI_Canary["Honeyfile Matrix & Status"]
-        UI_Forensics["Process & File Forensics Log"]
-        UI_Actions["Containment & Snapshot Restore Controls"]
-        UI_Simulator["Interactive Attack / Benign Simulator Panel"]
-    end
-
-    FSMon -->|File writes, renames, deletes| FeatureAgg
-    CanaryMon -->|Decoy write trigger| FeatureAgg
-    EntropyCalc -->|Entropy delta| FeatureAgg
-    ProcMon -->|PID, CPU, memory, parent| FeatureAgg
-    FeatureAgg -->|Telemetry vector| MLModel
-    MLModel -->|Risk Score & Explanations| API
-    MLModel -->|Threshold > 80%| Containment
-    Containment -->|Process Terminated| API
-    Containment -->|Trigger Backup/Restore| SnapEngine
-
-    API --> DB
-    API --> WS
-    WS --> Dashboard
-    Dashboard -->|Manual Contain / Restore / Simulate| API
-    API --> Containment
-    API --> Recovery
-```
-
----
-
-## 2. Core Defense Layers
-
-### 🍯 1. Deceptive Honeyfiles (Canaries)
-Enticing decoy documents (`CONFIDENTIAL_Q4_FINANCIALS.docx`, `employee_payroll_and_passwords.xlsx`, `client_database_master_backup.sql`, `private_keys_production.pem`) are strategically planted throughout protected user directories. Because legitimate users never touch decoys, any modification or renaming triggers an instant high-confidence alarm and initiates containment.
-
-### 📊 2. Shannon Entropy & Behavioral Anomaly Engine
-Computes byte-level Shannon entropy:
-$$H(X) = -\sum_{i=0}^{255} p_i \log_2(p_i)$$
-- **Plaintext / Office Documents**: $2.0 \le H \le 5.5$
-- **Compressed Files**: $6.0 \le H \le 7.2$
-- **Ransomware Encrypted Payloads (AES/RSA)**: $7.8 \le H \le 8.0$
-
-Spikes in entropy ($\Delta H > 1.5$) paired with rapid modifications and `.locked` extensions feed directly into the risk classifier.
-
-### 🤖 3. Explainable Machine Learning Risk Engine
-A calibrated `RandomForestClassifier` trained on behavioral indicators (inspired by RanSAP research) evaluates sliding 15-second windows to output a composite 0–100% Risk Score with factor explainability:
-- `+45%`: Honeyfile Decoy Tampered
-- `+25%`: Ransomware File Extension Renamed (`.locked`, `.crypto`)
-- `+20%`: High-Entropy Encryption Writes ($H \ge 7.85$)
-- `+15%`: Rapid Bulk File I/O Spike
-
-### 🔒 4. Automated Process Containment
-When the composite risk score exceeds the threshold ($\ge 80\%$), the rogue process PID is immediately suspended and terminated via `psutil`, cutting off further disk encryption and isolating the threat.
-
-### 📸 5. Immutable AES-256 Snapshots & Self-Healing Rollback
-- Point-in-time file states are compressed and encrypted at rest with **AES-256-GCM**.
-- Snapshots are verified with SHA-256 integrity checksums.
-- With one click, the platform rolls back compromised files to the clean baseline and purges `.locked` artifacts.
-
-### 🛡️ 6. Tamper-Evident Forensic Audit Trail
-All security incidents, containment actions, and snapshots are logged in an append-only SQLite ledger using SHA-256 cryptographic hash-chaining to prevent evidence tampering.
-
----
-
-## 3. Project Structure
-
-```
-CanaryGuard/
-├── agent/                     # Autonomous Endpoint Protection Daemon
-│   ├── config.py             # Sandbox paths, canaries & risk thresholds
-│   ├── honeyfiles.py         # Deception honeyfile generator & decoy manager
-│   ├── monitors.py           # Watchdog FS & psutil process monitor
-│   ├── entropy.py            # Shannon entropy calculation & change detector
-│   ├── features.py           # Rolling window feature aggregation
-│   ├── detector.py           # ML model inference & explainable scoring engine
-│   ├── containment.py        # Process suspension, termination & lockdown
-│   ├── snapshots.py          # AES-256 encrypted immutable snapshots & restore
-│   └── canary_agent.py       # Main orchestration agent loop
-│
-├── backend/                   # FastAPI Server & WebSocket Hub
-│   ├── main.py               # REST API endpoints & static React mounting
-│   ├── models.py             # Pydantic schemas
-│   ├── database.py           # Tamper-evident SQLite audit log
-│   └── service.py            # State coordinator & broadcast hub
-│
-├── frontend/                  # Cyber SOC React Dashboard
-│   ├── index.html            # SPA Entrypoint
-│   ├── app.js                # React 18 SOC Dashboard with WebSockets
-│   ├── styles.css            # Dark glassmorphism SOC theme
-│   └── package.json          # UI metadata
-│
-├── simulation/                # Safe Test Harness & ML Generator
-│   ├── train_model.py        # Synthetic telemetry generator & model trainer
-│   ├── ransomware_simulator.py # Safe realistic ransomware demo harness
-│   └── benign_simulator.py     # Safe benign office workload simulator
-│
-├── data/
-│   ├── model.pkl             # Serialized Random Forest classifier
-│   └── dataset.csv           # Benchmark training dataset
-│
-├── tests/                     # Test Suite
-│   ├── test_agent.py         # Tests for honeyfiles, entropy, snapshots
-│   ├── test_detection.py     # Tests for ML inference & explainability
-│   └── test_backend.py       # Tests for FastAPI REST endpoints
-│
-├── sandbox/                   # Isolated test directory for simulations
-├── run_demo.py               # Unified 1-Click Platform Startup Script
-└── README.md
-```
-
----
-
-## 4. Quickstart Guide
-
-### 1. Run the Test Suite
-Verify all agent algorithms, ML models, and API routes:
-```bash
-python -m unittest discover tests
-```
-
-### 2. Launch CanaryGuard Platform
-Start the agent, backend API, WebSocket gateway, and open the React dashboard:
-```bash
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
 python run_demo.py
 ```
-Open your browser at **`http://localhost:8000`**.
 
----
+Edit `.env` and set `CANARYGUARD_ADMIN_TOKEN` (and optionally
+`NVIDIA_API_KEY`) before running. On Windows you can also double-click
+`start.bat` or run:
 
-## 5. Live Demonstration Workflow
+```powershell
+.\start.ps1
+```
 
-1. **Baseline State**: The SOC dashboard displays `NORMAL_BENIGN` with 4 Armed Honeyfiles and Risk Score: **0%**.
-2. **Simulate Benign Activity**:
-   - Click **"💼 Simulate Benign Activity"** on the dashboard.
-   - Normal text files are modified; entropy stays at ~3.8 bits/byte, and the risk score remains green.
-3. **Simulate Ransomware Attack**:
-   - Click **"🔥 Simulate Ransomware Attack"**.
-   - The simulator initiates AES encryption and touches `CONFIDENTIAL_Q4_FINANCIALS.docx`.
-   - **Reaction**: In $< 1$ second, the canary trips, the threat gauge flashes red (**95% CRITICAL**), and an incident alert appears with contributing factors.
-4. **Automated Recovery**:
-   - Click **"🛡️ Self-Healing Snapshot Rollback"**.
-   - Encrypted files are decrypted and restored to their clean baseline, `.locked` files are purged, and canaries re-arm to green.
+Open **http://127.0.0.1:8000** and sign in with the operator token from `.env`.
+The API reference is at **http://127.0.0.1:8000/docs** (also behind the login).
 
----
+If `CANARYGUARD_ADMIN_TOKEN` is empty, authentication is disabled and the app
+opens directly. That mode is intended only for a trusted local demo; keep the
+server bound to `127.0.0.1`.
 
-## 6. Judging Pitch & Highlights
+## Demo walkthrough
 
-> *"CanaryGuard stops ransomware by turning deception into an active weapon. Instead of trying to detect encryption after gigabytes of user data are already destroyed, CanaryGuard lures ransomware into decoy honeyfiles. The instant a decoy is touched, the AI engine correlates entropy surges, mass renames, and process telemetry to isolate the rogue process. An immutable AES-256 snapshot then restores any damaged files in seconds."*
+1. **Sign in** — open the console and enter the operator token from `.env`.
+2. **Baseline** — the dashboard shows four armed canaries, risk `0%` and a
+   baseline snapshot.
+3. **Simulate benign work** — appends normal text to sample files. Risk stays
+   low and no incident is created.
+4. **Simulate ransomware** — writes high-entropy bytes to sandbox copies,
+   creates a `.locked` artifact and tampers with a decoy. The score jumps to
+   `95%+`, an incident is recorded and containment is simulated.
+5. **Ask the AI advisor** — sends only the score, level, factor labels and
+   counts to the configured NVIDIA model and renders a three-bullet summary.
+6. **Restore clean state** — decrypts the latest snapshot, restores the files,
+   removes `.locked` artifacts and re-arms the canaries.
+
+Try the deception surface from a terminal (no login needed, by design):
+
+```powershell
+curl.exe http://127.0.0.1:8000/.env
+```
+
+It returns a believable but fake environment file. The dashboard's
+**Security posture** card records the probe, and using the fake token it contains
+as a real API token raises a critical honeytoken alert.
+
+## Project layout
+
+```text
+CanaryGuard/
+├── agent/                 # Endpoint agent and detection primitives
+│   ├── canary_agent.py    # Watchdog/polling loop, incident creation
+│   ├── config.py          # Environment-driven paths and thresholds
+│   ├── containment.py     # PID-safe, simulated-by-default containment
+│   ├── detector.py        # Weighted + optional Random Forest scoring
+│   ├── entropy.py         # Shannon entropy
+│   ├── features.py        # Rolling-window feature vector
+│   ├── firewall.py        # Upload validation rules
+│   ├── honeyfiles.py      # Decoy deployment and detection
+│   └── snapshots.py       # AES-256-GCM snapshot vault
+├── backend/               # FastAPI app and state coordinator
+│   ├── ai_advisor.py      # Optional NVIDIA NIM incident explainer
+│   ├── auth.py            # Session tokens, API auth, throttling
+│   ├── database.py        # SQLite ledger, uploads, firewall events
+│   ├── deception.py       # Decoy endpoints and honeytokens
+│   ├── main.py            # REST + WebSocket endpoints and HTTP guard
+│   ├── models.py          # Request schemas
+│   └── service.py         # Wires agent, vault, uploads and simulations
+├── frontend/              # Zero-build dashboard, login and API reference
+├── simulation/            # Model training and safe attack/benign harnesses
+├── tests/                 # Pytest suite
+├── docs/                  # Architecture, upload, operations, security
+├── run_demo.py            # One-command launcher
+├── start.bat / start.ps1  # Windows launchers
+└── requirements*.txt
+```
+
+Runtime directories (`data/`, `sandbox/`) and `.env` are created locally and
+ignored by git.
+
+## API
+
+All endpoints except `/api/health`, `/api/auth/status` and `/api/auth/login`
+require a valid session cookie or `X-API-Token` header. The WebSocket accepts
+`?token=...` or the session cookie.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/health` | Public liveness probe |
+| GET | `/api/auth/status` | Whether login and the AI advisor are enabled |
+| POST | `/api/auth/login` | `{"token": "..."}` → HttpOnly session cookie |
+| POST | `/api/auth/logout` | Clear the session |
+| GET | `/api/status` | Risk, canaries, incidents, uploads, security posture |
+| GET | `/api/incidents` | Persisted incident history |
+| GET | `/api/audit` | Audit entries + chain verification |
+| GET | `/api/snapshots` | List snapshots |
+| POST | `/api/snapshots?label=...` | Create a snapshot |
+| GET | `/api/snapshots/{id}/verify` | Verify snapshot integrity |
+| POST | `/api/restore` | Restore `{"snapshot_id": null}` or a specific id |
+| POST | `/api/simulate/benign` | Run the benign workload |
+| POST | `/api/simulate/attack` | Run the safe ransomware simulation |
+| POST | `/api/contain` | `{"pid": 1234, "process": "name"}` |
+| POST | `/api/ai/explain` | Explain `{"incident_id": null}` with NVIDIA NIM |
+| POST | `/api/upload` | Multipart upload with firewall scan |
+| GET | `/api/uploads/status` | Firewall/upload statistics |
+| GET | `/api/uploads/{id}` | Upload metadata |
+| GET | `/api/uploads/{id}/verify` | Decrypt and verify a stored upload |
+| WS | `/ws` | Live status/incident events |
+
+Script example:
+
+```powershell
+$headers = @{ "X-API-Token" = $env:CG_TOKEN }
+Invoke-RestMethod http://127.0.0.1:8000/api/status -Headers $headers
+```
+
+## Tests
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+The suite covers entropy, honeyfiles, scoring, snapshots, containment, upload
+rules, authentication, decoys, rate limits, and the full attack/restore API
+cycle.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [File upload and firewall](docs/FILE_UPLOAD.md)
+- [Operations and configuration](docs/OPERATIONS.md)
+- [Security and limitations](docs/SECURITY.md)
+
+## License
+
+MIT — see [LICENSE](LICENSE).

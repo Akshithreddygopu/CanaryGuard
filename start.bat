@@ -1,56 +1,39 @@
 @echo off
-REM CanaryGuard Quick Start - Windows Batch
-REM Simple double-click startup for Windows users
+setlocal
+cd /d "%~dp0"
 
 echo.
 echo ========================================
-echo   CanaryGuard v2.1
-echo   File Upload & Firewall Protection
+echo   CanaryGuard 2.0
+echo   Ransomware deception and recovery demo
 echo ========================================
 echo.
 
-REM Get project root
-for %%i in ("%~dp0.") do set "PROJECT_ROOT=%%~fi"
-cd /d "%PROJECT_ROOT%"
-
-echo Creating directories...
-if not exist "data\uploads" mkdir "data\uploads"
-if not exist "sandbox\immutable_snapshots" mkdir "sandbox\immutable_snapshots"
-echo OK
-
-echo.
-echo Checking Python...
 python --version >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: Python not found!
-    echo Please install Python 3.7+ from https://www.python.org/
+    echo ERROR: Python was not found on PATH.
+    echo Install Python 3.10 or newer from https://www.python.org/
     pause
     exit /b 1
 )
-python --version
+
+python -c "import fastapi, uvicorn, watchdog, psutil, cryptography, multipart" >nul 2>&1
+if errorlevel 1 (
+    echo Installing dependencies...
+    python -m pip install -r requirements.txt
+    if errorlevel 1 (
+        echo Dependency installation failed.
+        pause
+        exit /b 1
+    )
+)
 
 echo.
-echo ========================================
-echo Starting CanaryGuard Servers
-echo ========================================
+echo Starting CanaryGuard on http://127.0.0.1:8000
+echo Press Ctrl+C to stop.
 echo.
-
-echo Starting Backend Server (Port 8000)...
-start "CanaryGuard Backend" cmd /k "cd "%PROJECT_ROOT%" && python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload"
-
-timeout /t 2 /nobreak
-
-echo Starting Frontend Server (Port 3000)...
-start "CanaryGuard Frontend" cmd /k "cd "%PROJECT_ROOT%\frontend" && python -m http.server 3000"
+python run_demo.py
 
 echo.
-echo ========================================
-echo [SUCCESS] CanaryGuard is Running!
-echo ========================================
-echo.
-echo Dashboard: http://localhost:3000
-echo API Docs:  http://localhost:8000/docs
-echo.
-echo Close the started windows or press Ctrl+C to stop
-echo.
+echo CanaryGuard stopped.
 pause
