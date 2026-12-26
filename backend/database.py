@@ -157,7 +157,8 @@ class _SqlcipherConnection:
 
         # Fallback: plain SQLite but encrypt every payload that goes into
         # the database so a raw ``.db`` dump is unreadable without the key.
-        self._conn = sqlite3.connect(str(self._path), check_same_thread=False)
+        self._conn = sqlite3.connect(str(self._path), timeout=30.0, check_same_thread=False)
+        self._conn.execute("PRAGMA busy_timeout=30000")
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA foreign_keys=ON")
 
@@ -165,7 +166,13 @@ class _SqlcipherConnection:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        # Do NOT close the connection here; the AuditLedger owns it.
+        # Commit/rollback the transaction without closing the connection;
+        # the AuditLedger owns the connection lifetime.
+        if self._conn is not None:
+            if exc_type is not None:
+                self._conn.rollback()
+            else:
+                self._conn.commit()
         return False
 
     def __getattr__(self, name: str):
