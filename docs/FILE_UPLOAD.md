@@ -18,7 +18,7 @@ archives or inspect document macros. See [Security](SECURITY.md).
 | Ransomware artifact extension (`.locked`, `.crypto`, `.encrypted`) | **BLOCKED** |
 | Ransomware filename pattern (`HOW_TO_RECOVER`, `RESTORE_YOUR_FILES`, ...) | **BLOCKED** |
 | Empty file | **BLOCKED** |
-| Larger than `MAX_UPLOAD_BYTES` (100 MB by default) | **BLOCKED / 413** |
+| Larger than `MAX_UPLOAD_BYTES` (900 MB by default) | **BLOCKED / 413** |
 | Entropy >= 7.85 bits/byte | **SUSPICIOUS** (allowed) |
 | Unknown extension | **SUSPICIOUS** (allowed) |
 | Otherwise | **SAFE** |

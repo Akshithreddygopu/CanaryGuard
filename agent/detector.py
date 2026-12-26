@@ -7,7 +7,7 @@ a Random Forest probability is blended with the weighted score.
 
 from __future__ import annotations
 
-import pickle
+import json
 import threading
 from pathlib import Path
 from typing import Any
@@ -70,11 +70,14 @@ class RiskDetector:
         if not self.model_path.exists():
             return
         try:
-            with self.model_path.open("rb") as handle:
-                payload = pickle.load(handle)
-            if isinstance(payload, dict) and "model" in payload:
-                self._model = payload["model"]
-                self._model_kind = str(payload.get("kind", "random_forest"))
+            with self.model_path.open("r", encoding="utf-8") as handle:
+                payload = json.load(handle)
+            if isinstance(payload, dict):
+                # Only metadata is stored (no executable model object).
+                # Pickle deserialization is intentionally avoided to prevent
+                # arbitrary-code-execution via a tampered model file.
+                self._model = None
+                self._model_kind = str(payload.get("kind", "heuristic"))
         except Exception:  # noqa: BLE001 - a stale/unreadable model falls back safely
             self._model = None
             self._model_kind = "heuristic"

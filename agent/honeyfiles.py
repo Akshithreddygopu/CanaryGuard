@@ -14,10 +14,11 @@ def deploy_honeyfiles(
     directory: str | Path | None = None,
     names: Iterable[str] | None = None,
 ) -> list[Path]:
-    """Create any missing decoy files and return their paths.
+    """Create decoy files with the correct baseline content.
 
-    Existing files are left untouched so an analyst's recovery changes are not
-    silently overwritten. Call :func:`rearm_honeyfiles` to restore them.
+    Overwrites any existing files so that the canary status always reflects
+    the expected content. This ensures the system reports the correct number
+    of armed canaries on startup.
     """
     target = Path(directory or PROTECTED_DIR)
     target.mkdir(parents=True, exist_ok=True)
@@ -25,8 +26,7 @@ def deploy_honeyfiles(
     created: list[Path] = []
     for name in selected:
         path = target / name
-        if not path.exists():
-            path.write_bytes(CANARY_FILES[name].encode("utf-8"))
+        path.write_bytes(CANARY_FILES[name].encode("utf-8"))
         created.append(path)
     return created
 

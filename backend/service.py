@@ -24,8 +24,19 @@ from agent.config import (
     PROTECTED_DIR,
     SNAPSHOT_VAULT_DIR,
     UPLOAD_DIR,
+    _HOME,
     ensure_directories,
 )
+
+# Resolve relative paths against CANARYGUARD_HOME so tests (which set
+# CANARYGUARD_HOME to a temp directory) use isolated storage and production
+# uses the repository root.  Module-level constants are left as relative
+# strings for backward compatibility; resolved versions are used internally.
+_RESOLVED_DB_PATH = str(_HOME / Path(DB_PATH))
+_RESOLVED_VAULT_DIR = str(_HOME / Path(SNAPSHOT_VAULT_DIR))
+_RESOLVED_PROTECTED_DIR = str(_HOME / Path(PROTECTED_DIR))
+_RESOLVED_UPLOAD_DIR = str(_HOME / Path(UPLOAD_DIR))
+_RESOLVED_MODEL_PATH = str(_HOME / Path(MODEL_PATH))
 from agent.detector import RiskDetector
 from agent.firewall import FileSecurityValidator
 from agent.honeyfiles import deploy_honeyfiles, rearm_honeyfiles
@@ -54,16 +65,17 @@ DEFENSE_LAYERS = [
 
 class PlatformService:
     def __init__(self) -> None:
+        import pathlib
         ensure_directories()
-        if not MODEL_PATH.exists():
+        if not pathlib.Path(_RESOLVED_MODEL_PATH).exists():
             train_and_save_model()
 
-        self.ledger = AuditLedger(DB_PATH)
-        self.vault = SnapshotVault(SNAPSHOT_VAULT_DIR)
+        self.ledger = AuditLedger(_RESOLVED_DB_PATH)
+        self.vault = SnapshotVault(_RESOLVED_VAULT_DIR)
         self.firewall = FileSecurityValidator()
         self.agent = CanaryGuardAgent(
-            PROTECTED_DIR,
-            detector=RiskDetector(MODEL_PATH),
+            _RESOLVED_PROTECTED_DIR,
+            detector=RiskDetector(_RESOLVED_MODEL_PATH),
             on_incident=self._on_incident,
         )
         self._started = False
@@ -79,13 +91,13 @@ class PlatformService:
         with self._start_lock:
             if self._started:
                 return
-            seed_sample_user_files(PROTECTED_DIR)
-            deploy_honeyfiles(PROTECTED_DIR)
+            seed_sample_user_files(_RESOLVED_PROTECTED_DIR)
+            deploy_honeyfiles(_RESOLVED_PROTECTED_DIR)
             self.agent.start()
 
             if not self.vault.list_snapshots():
                 snapshot = self.vault.create_snapshot(
-                    PROTECTED_DIR, label="baseline"
+                    _RESOLVED_PROTECTED_DIR, label="baseline"
                 )
                 self.ledger.append(
                     "SNAPSHOT_CREATED",
@@ -95,7 +107,7 @@ class PlatformService:
             self.ledger.append(
                 "SYSTEM_STARTED",
                 {
-                    "protected_dir": str(PROTECTED_DIR),
+                    "protected_dir": str(_RESOLVED_PROTECTED_DIR),
                     "watch_mode": self.agent.mode,
                     "termination_enabled": self.agent.containment.allow_termination,
                 },
@@ -169,7 +181,7 @@ class PlatformService:
             "monitoring": agent_status["monitoring"],
             "watch_mode": agent_status["watch_mode"],
             "protected_dir": agent_status["protected_dir"],
-            "vault_dir": str(SNAPSHOT_VAULT_DIR),
+            "vault_dir": str(_RESOLVED_VAULT_DIR),
             "snapshot_count": len(self.vault.list_snapshots()),
             "uploads": {
                 "count": self.ledger.count_uploads(),
@@ -262,7 +274,7 @@ class PlatformService:
 
     # --------------------------------------------------------------- snapshots
     def create_snapshot(self, label: str = "manual") -> dict[str, Any]:
-        snapshot = self.vault.create_snapshot(PROTECTED_DIR, label=label)
+        snapshot = self.vault.create_snapshot(_RESOLVED_PROTECTED_DIR, label=label)
         self.ledger.append("SNAPSHOT_CREATED", snapshot)
         self.broadcast({"type": "snapshot", "data": snapshot})
         return snapshot
@@ -280,8 +292,8 @@ class PlatformService:
         if was_running:
             self.agent.stop()
         try:
-            result = self.vault.restore(snapshot_id, PROTECTED_DIR, purge_locked=True)
-            rearm_honeyfiles(PROTECTED_DIR)
+            result = self.vault.restore(snapshot_id, _RESOLVED_PROTECTED_DIR, purge_locked=True)
+            rearm_honeyfiles(_RESOLVED_PROTECTED_DIR)
             self.agent.acknowledge_recovery()
         finally:
             if was_running:
@@ -292,7 +304,7 @@ class PlatformService:
 
     # ------------------------------------------------------------ simulations
     def simulate_benign(self) -> dict[str, Any]:
-        result = simulate_benign(PROTECTED_DIR)
+        result = simulate_benign(_RESOLVED_PROTECTED_DIR)
         for path in result["files"]:
             self.agent.ingest_file_event(path, "modified")
         self.ledger.append("BENIGN_SIMULATION", result)
@@ -303,7 +315,7 @@ class PlatformService:
         }
 
     def simulate_attack(self) -> dict[str, Any]:
-        result = simulate_ransomware(PROTECTED_DIR)
+        result = simulate_ransomware(_RESOLVED_PROTECTED_DIR)
         for item in result["events"]:
             self.agent.ingest_file_event(
                 item["path"],
@@ -317,10 +329,14 @@ class PlatformService:
             {"affected": result["affected"], "note": "safe demo, no real malware"},
         )
         self.broadcast({"type": "simulation", "data": result})
+        # Create a snapshot so that restore can recover the decoy files
+        snapshot_id = self.vault.create_snapshot(_RESOLVED_PROTECTED_DIR, label="attack-simulation")
+        result["snapshot_id"] = snapshot_id
         return {
             **result,
             "risk": self.agent.last_result,
             "incidents": list(self.agent.incidents)[:3],
+            "snapshot_id": snapshot_id,
         }
 
     def contain(self, pid: int | None, reason: str, process: str | None = None) -> dict[str, Any]:
@@ -361,7 +377,7 @@ class PlatformService:
         key = os.urandom(32)
         nonce = os.urandom(12)
         ciphertext = AESGCM(key).encrypt(nonce, content, scan["filename"].encode("utf-8"))
-        stored_path = UPLOAD_DIR / f"{file_id}.enc"
+        stored_path = Path(_RESOLVED_UPLOAD_DIR) / f"{file_id}.enc"
         stored_path.write_bytes(nonce + ciphertext)
 
         wrap_nonce = os.urandom(12)

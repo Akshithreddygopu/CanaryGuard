@@ -86,7 +86,7 @@ Copy `.env.example` to `.env` to override defaults. The loader is built in; no
 | `UPLOAD_DIR` | `./data/uploads` | Encrypted uploads |
 | `DB_PATH` | `./data/canaryguard.db` | SQLite database |
 | `MODEL_PATH` | `./data/model.pkl` | Optional local model |
-| `MAX_UPLOAD_BYTES` | `104857600` | 100 MB upload limit |
+| `MAX_UPLOAD_BYTES` | `900 MB` | 900 MB upload limit |
 | `ALERT_THRESHOLD` | `60` | Incident threshold |
 | `CONTAINMENT_THRESHOLD` | `80` | Containment threshold |
 | `SAMPLING_WINDOW_SECONDS` | `15` | Rolling feature window |

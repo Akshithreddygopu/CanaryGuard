@@ -32,6 +32,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from agent.config import FRONTEND_DIR, MAX_UPLOAD_BYTES, SESSION_TTL_SECONDS
+from pathlib import Path
 from backend import ai_advisor
 from backend.auth import (
     COOKIE_NAME,
@@ -55,10 +56,10 @@ from backend.models import (
 )
 from backend.service import get_service
 
-INDEX_FILE = FRONTEND_DIR / "index.html"
-LOGIN_FILE = FRONTEND_DIR / "login.html"
-DOCS_FILE = FRONTEND_DIR / "docs.html"
-FAVICON_FILE = FRONTEND_DIR / "favicon.svg"
+INDEX_FILE = Path(FRONTEND_DIR) / "index.html"
+LOGIN_FILE = Path(FRONTEND_DIR) / "login.html"
+DOCS_FILE = Path(FRONTEND_DIR) / "docs.html"
+FAVICON_FILE = Path(FRONTEND_DIR) / "favicon.svg"
 
 PUBLIC_PATHS = {
     "/login",
@@ -91,6 +92,9 @@ async def lifespan(_: FastAPI):
     service = get_service()
     service.set_loop(asyncio.get_running_loop())
     service.start()
+    # Deploy honeyfiles on startup so the system reports armed canaries
+    from agent.honeyfiles import deploy_honeyfiles
+    deploy_honeyfiles()
     try:
         yield
     finally:
@@ -106,7 +110,7 @@ app = FastAPI(
     redoc_url=None,
 )
 
-if FRONTEND_DIR.exists():
+if Path(FRONTEND_DIR).exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
 

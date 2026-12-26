@@ -1,0 +1,626 @@
+# DEVELOPMENT_ROADMAP.md
+
+## CanaryGuard Development Roadmap
+
+**Version:** 2.1.0 (Post-Audit Refactor)
+**Timeframe:** Approximately 20 weeks (5 months) to commercial readiness
+**Last Updated:** 2026-11-27
+
+---
+
+## 1. ROADMAP OVERVIEW
+
+This roadmap transforms CanaryGuard from a Python-based demonstration-quality project into a commercially viable, cross-platform ransomware detection and recovery platform. The roadmap is structured in 5 phases, each with clear milestones, deliverables, and ownership.
+
+### 1.1 Roadmap Philosophy
+
+- **Incremental Value**: Each phase delivers market-ready functionality, not just infrastructure
+- **Risk Mitigation**: Technical debt and security gaps addressed before feature delivery
+- **Customer-Centric**: Features scoped to SMB and educational institution use cases first
+- **Quality Gates**: No phase advances until test criteria and security reviews pass
+- **Dual-Track**: Simultaneous technical debt reduction and feature delivery
+
+### 1.2 High-Level Timeline
+
+```
+Phase 1 (Weeks 1-4): Foundation & Authentication       ██████████
+Phase 2 (Weeks 5-8): Rust Agent & FFI Bridge           ██████████
+Phase 3 (Weeks 9-12): Cloud Backend & Model Inference  ██████████
+Phase 4 (Weeks 13-16): Hardening & Audit              ██████████
+Phase 5 (Weeks 17-20): Commercial Release Prep        ██████████
+```
+
+---
+
+## 2. PHASE 1: FOUNDATION & AUTHENTICATION (Weeks 1-4)
+
+### 2.1 Milestones
+
+| Milestone | Deliverable | Owner | Success Criteria |
+|---|---|---|---|
+| P1-KM1 | Pydantic settings management replacing ad-hoc env parsing | Python Lead | `python -c "from agent.config import Settings; s = Settings()" no errors` |
+| P1-K2 | CI pipeline with test enforcement | DevOps | `pytest -q` 100% pass + `cargo test --all` 100% pass in GitHub Actions |
+| P1-K3 | Updated .env.example with all new settings | Python Lead | `.env.example` has 40+ config options with defaults, all documented |
+| P1-K4 | Security review of authentication flow | CISO | Threat model updated, no critical findings |
+
+### 2.2 Detailed Tasks
+
+#### Task 1.1: Pydantic Settings Migration
+- Replace ad-hoc `_load_dotenv()`, `_path()`, `_bool()`, `_float()`, `_int()` functions
+- Add `pydantic-settings` library with `BaseSettings` subclass
+- Environment variable validation with types, ranges, required fields
+- `.env.example` updated with 40+ options (from current 20+)
+- CI validation: `python -m pytest test_config.py -q`
+
+#### Task 1.2: Authentication Hardening
+- Session fixation protection (rotate token on login)
+- Device fingerprinting for session binding (optional, risk-based)
+- API token rotation after 30 days
+- Brute-force alerting to dashboard/security tile
+- Documentation update: `OPERATIONS.md` + `SECURITY.md`
+
+#### Task 1.3: Configuration Validation
+- Add `.env.example` validation script: `python validate_env.py`
+- CI gate: fail on missing/invalid required vars
+- Default values with override precedence documented
+- Migration script for existing `.env` files
+
+### 2.3 Deliverables
+
+- `agent/config.py` refactored to Pydantic `BaseSettings`
+- `utils/env_validation.py` new file
+- `tests/test_config.py` new test file (10+ test cases)
+- `OPERATIONS.md` updated with new config options
+- `SECURITY.md` updated authentication section
+- GitHub Actions CI updated
+
+### 2.4 Risks & Mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Breaking change for existing `.env` users | Migration script provided; `old_env_migration()` function |
+| Missing required env var at runtime | CI gate prevents merge; runtime error is clear with exit code 70 |
+| Overwhelming number of config options | Grouped into sections with `Settings.Config.env_nested`; documented in `OPERATIONS.md` |
+
+---
+
+## 3. PHASE 2: RUST AGENT & FFI BRIDGE (Weeks 5-8)
+
+### 3.1 Milestones
+
+| Milestone | Deliverable | Owner | Success Criteria |
+|---|---|---|---|
+| P2-K1 | Rust agent skeleton with ETW + inotify | Senior Rust Engineer | `cargo build --release` succeeds; agent starts, collects 0 events initially |
+| P2-K2 | Python-FFI bridge via pyo3 | Python Lead | `from agent.rust_agent import get_file_events, get_risk_score` works |
+| P2-K3 | Feature extraction parity | ML Engineer | Python feature dict == Rust feature dict (within 0.01 for float values) |
+| P2-K4 | Containment pipeline integrated | Security Engineer | `ALLOW_PROCESS_TERMINATION=true` kills target process, `False` returns SIMULATED |
+
+### 3.2 Detailed Tasks
+
+#### Task 2.1: Rust Agent Skeleton
+
+```bash
+# Directory structure
+canaryguard_agent/
+├── Cargo.toml
+├── src/
+│   ├── lib.rs          # Python FFI entry point
+│   ├── event_collector.rs
+│   ├── feature_engine.rs
+│   ├── risk_scorer.rs
+│   ├── honeyfile_monitor.rs
+│   └── containment.rs
+└── tests/
+    ├── test_event_collector.rs
+    └── test_feature_engine.rs
+```
+
+#### Task 2.2: Python-FFI Bridge (pyo3)
+
+```python
+# agent/rust_agent.py (generated by pyo3)
+from agent.rust_agent import (
+    get_file_events,
+    get_risk_score,
+    get_honeyfile_status,
+    set_containment,
+    PlatformAPI,
+)
+
+# Usage
+events = get_file_events()  # Returns list[FileEvent] dicts
+score = get_risk_score(features)  # Returns float risk_score [0-100]
+status = get_honeyfile_status()  # Returns list[HoneyfileStatus] dicts
+```
+
+#### Task 2.3: Feature Extraction Parity
+
+```python
+# Verify Python == Rust feature extraction
+python_features = window.feature_dict()
+rust_features = get_rust_feature_dict({...})  # From FFI
+for name in FEATURE_NAMES:
+    py_val = python_features[name]
+    rt_val = rust_features[name]
+    assert abs(py_val - rt_val) < 0.01, f"Mismatch {name}: {py_val} vs {rt_val}"
+```
+
+#### Task 2.4: Containment Integration
+
+```python
+# In backend/service.py
+from agent.rust_agent import set_containment
+
+def contain_endpoint(pid, reason):
+    result = set_containment(pid, reason)
+    # result: {"status": "TERMINATED", "detail": "..."} or {"status": "SIMULATED", "detail": "..."}
+    # Log to audit ledger, broadcast to dashboard
+    return result
+```
+
+### 3.3 Deliverables
+
+- `agent/rust_agent.py` (pyo3-generated)
+- `agent/rust_agent.lib.dll` (Windows) / `libagent.rlib` (Linux)
+- `tests/test_rust_agent.py` (15+ test cases)
+- `docs/rust_agent_ffi.md` new documentation
+- Updated `PROPOSED_ARCHITECTURE.md` with Rust agent section
+
+### 3.4 Risks & Mitigations
+
+| Risk | Mitigation |
+|---|---|
+| pyo3 version compatibility | Pin `pyo3` version in `requirements.txt`; test with 3 supported Python versions |
+| ABI breakage between Rust versions | Semantic versioning of Rust crate; `cargo new --edition 2021`; frozen deps |
+| Feature drift (Python vs Rust) | Property-based tests (Hypothesis) comparing both implementations weekly |
+| Windows-only ETW failures on Linux build | `#![cfg_target_os("windows")]` / `#![cfg_target_os("linux")]` conditional compilation |
+
+---
+
+## 4. PHASE 3: CLOUD BACKEND & MODEL INFERENCE (Weeks 9-12)
+
+### 4.1 Milestones
+
+| Milestone | Deliverable | Owner | Success Criteria |
+|---|---|---|---|
+| P3-K1 | gRPC API definition + stubs | Backend Lead | `.proto` file, `python -m grpc_tools.protoc` generates Python/Rust stubs |
+| P3-K2 | ONNX model conversion pipeline | ML Engineer | `sklearn` model → `ONNX` with >85% accuracy retention |
+| P3-K2 | Model inference service | ML Engineer | `gunicorn + ONNX Runtime` serves 100+ req/sec with <100ms latency |
+| P3-K3 | Event storage schema | DBA | PostgreSQL schema, migration script, 1M-row performance < 50ms queries |
+
+### 4.2 Detailed Tasks
+
+#### Task 3.1: gRPC API Definition
+
+```protobuf
+syntax = "proto3";
+
+package canaryguard;
+
+service AgentService {
+    rpc GetFileEvents (GetFileEventsRequest) returns (GetFileEventsResponse);
+    rpc GetRiskScore (GetRiskScoreRequest) returns (GetRiskScoreResponse);
+    rpc SetContainment (SetContainmentRequest) returns (SetContainmentResponse);
+    rpc GetHoneyfileStatus (GetHoneyfileStatusRequest) returns (GetHoneyfileStatusResponse);
+}
+
+message FileEvent {
+    string event_id = 1;
+    double timestamp = 2;
+    string event_type = 3;  // "created" | "modified" | "deleted" | "renamed"
+    string source_path = 4;
+    string target_path = 5;  // for rename
+    int32 process_id = 6;
+    string process_name = 7;
+    double entropy = 8;
+    bool is_honeyfile = 9;
+    repeated float features = 9;  // canary_hit, encrypted_extension, ...
+    double risk_score = 10;
+}
+
+message GetFileEventsRequest {
+    int32 timeout_seconds = 1;  // How long to wait for events
+}
+
+message GetFileEventsResponse {
+    repeated FileEvent events = 1;
+    bool has_more = 2;  // True if buffer not yet flushed
+}
+
+message GetRiskScoreRequest {
+    repeated float features = 1;  // 8 features in FEATURE_NAMES order
+}
+
+message GetRiskScoreResponse {
+    double risk_score = 1;
+    string risk_level = 2;  // "NORMAL" | "ELEVATED" | "HIGH" | "CRITICAL"
+    repeated float contributions = 2;  // weighted contributions list
+}
+
+message SetContainmentRequest {
+    int32 pid = 1;
+    string reason = 2;
+    string expected_name = 3;  // optional
+}
+
+message SetContainmentResponse {
+    string status = 1;  // "TERMINATED" | "SUSPENDED" | "SIMULATED" | "REFUSED"
+    string detail = 2;
+}
+```
+
+#### Task 3.2: ONNX Model Conversion
+
+```python
+# Conversion script
+import onnx
+import sklearn
+
+# Load sklearn model
+with open("data/model.pkl", "rb") as f:
+    payload = pickle.load(f)
+sklearn_model = payload["model"]
+
+# Export to ONNX
+import torch
+model_scripted = torch.jit.script(sklearn_model)  # or use skl2onnx
+onnx.save(model_scripted, "data/model.onnx")
+
+# Verify accuracy
+from sklearn.metrics import accuracy_score
+original_preds = sklearn_model.predict(test_features)
+onnx_preds = onnx_model.predict(test_features)
+assert accuracy_score(original_preds, onnx_preds) > 0.85
+```
+
+#### Task 3.3: Model Inference Service
+
+```bash
+# Dockerfile for inference service
+FROM python:3.11-slim
+RUN pip install onnxruntime gunicorn
+COPY ./app /app
+EXPOSE 8080
+CMD ["gunicorn", "--workers", "4", "--bind", "0.0.0.0:8080", "app:app"]
+```
+
+#### Task 3.4: Event Storage Schema
+
+```sql
+-- PostgreSQL schema for audit events
+CREATE TABLE audit_events (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL,
+    event_type TEXT NOT NULL,
+    source_path TEXT,
+    target_path TEXT,
+    process_id INTEGER,
+    process_name TEXT,
+    entropy DOUBLE PRECISION,
+    is_honeyfile BOOLEAN,
+    features JSONB,  -- key-value of FEATURE_NAMES -> float
+    risk_score DOUBLE PRECISION,
+    risk_level TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+    source_agent_id UUID NOT NULL
+);
+
+-- Indexes
+CREATE INDEX idx_audit_events_tenant ON audit_events(tenant_id);
+CREATE INDEX idx_audit_events_created ON audit_events(created_at DESC);
+CREATE INDEX idx_audit_events_honeyfile ON audit_events(is_honeyfile);
+CREATE INDEX idx_audit_events_risk ON audit_events(risk_level DESC);
+
+-- Partitioning by time (monthly)
+SELECT create_hash_partitioned_table('audit_events', 'created_at', 'monthly');
+```
+
+### 4.3 Deliverables
+
+- `backend/proto/agent_service.proto` new file
+- `backend/grpc_stubs/` generated Python/Rust stubs
+- `app/onnx_service.py` inference gRPC service
+- `data/model.onnx` converted model
+- `db/migrations/001_initial_schema.sql` new migration
+- `tests/test_grpc.py` new test file (10+ test cases)
+- Updated `PROPOSED_ARCHITECTURE.md` with cloud backend section
+
+### 4.5 Risks & Mitigations
+
+| Risk | Mitigation |
+|---|---|
+| ONNX accuracy loss > 15% | Use `skl2onnx` with `DAAL` domain; validate on held-out test set; fallback to sklearn if accuracy drops |
+| gRPC schema drift | Version protobuf (`syntax = "proto3"`); use `optional` fields with defaults; additive changes only |
+| PostgreSQL migration risk | Backup existing SQLite data; migration script tested on staging; rollback script prepared |
+| ONNX Runtime version compatibility | Pin `onnxruntime` version in `requirements.txt`; test with 1.16, 1.17, 1.18 |
+
+---
+
+## 5. PHASE 4: HARDENING & AUDIT (Weeks 13-16)
+
+### 5.1 Milestones
+
+| Milestone | Deliverable | Owner | Success Criteria |
+|---|---|---|---|
+| P4-K1 | Signed agent updates pipeline | DevOps | `cargo sign` + `pip install --force-reinstall` works; signature verified |
+| P4-K2 | External audit chain anchoring | Security Engineer | MinIO append-only bucket; `verify_chain()` crosses storage boundary |
+| P4-K3 | Penetration test report | External firm | 0 critical findings; medium findings with remediation plan |
+| P4-K4 | Updated security documentation | Security Writer | `SECURITY.md` v2.1; all gaps addressed or documented as accepted risk |
+
+### 5.2 Detailed Tasks
+
+#### Task 4.1: Signed Agent Updates
+
+```bash
+# Key generation (once)
+cargo key generate --ed25519
+
+# Sign artifact
+cargo sign --release --key ed25519.key
+
+# Verify signature
+cargo verify --release --key ed25519.key
+
+# Pip install with verification
+pip install --force-reinstall --no-cache-dir --require-virtulib canaryguard
+```
+
+#### Task 4.2: External Audit Chain Anchoring
+
+```yaml
+# MinIO configuration for append-only audit chain
+minio:
+  endpoint: minio.example.com:9000
+  access_key: MINIO_ACCESS_KEY
+  secret_key: MINIO_SECRET_KEY
+  bucket: audit-chain-anchor
+  region: us-east-1
+
+# Anchor process (run after each deployment or daily)
+anchor_audit_chain():
+    # 1. Read last entry from SQLite
+    # 2. Append to MinIO append-only bucket (write-once, immutable)
+    # 3. Record anchor hash in ledger metadata
+    # 4. Notify dashboard: "Anchor committed at height X"
+```
+
+#### Task 4.3: Penetration Testing
+
+| Test Type | Tool | Scope |
+|---|---|---|
+| Network | Nmap, Nessus | Port scanning, service version detection |
+| Web | OWASP ZAP, Burp Suite | API endpoints, auth bypass, XSS/CSRF |
+| Binary | Radare2, Ghidra | Rust agent reverse engineering, anti-tamper checks |
+| Supply Chain | Syft, Syft OSV, SPDX | Dependency vulnerability inventory |
+| Fuzz | American Fuzzy Lop (AFL), honggfuzz | Rust agent crash resilience |
+
+### 5.3 Deliverables
+
+- `docs/security_audit_report.pdf` new file (or reference external report)
+- `MINIO_CONFIG.md` new file (minio configuration)
+- `PEN_TEST_REPORT.md` reference or summary
+- `SECURITY.md` v2.1 updated
+- `PROPOSED_ARCHITECTURE.md` updated with hardening section
+- GitHub Actions: add `security` job (Safety, Bandit, Detect-Secrets)
+
+### 5.4 Risks & Mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Pen test findings exceed budget | Prioritize critical findings; document accepted risks; phase remediation |
+| External firm availability | Book 6 weeks early; use pre-vetted firm from security panel |
+| Anchor chain performance | Benchmark MinIO write latency; batch anchors (daily vs per-event) |
+| Firms may miss subtle issues | Combine external pen test with internal red team exercise |
+
+---
+
+## 6. PHASE 5: COMMERCIAL RELEASE PREP (Weeks 17-20)
+
+### 6.1 Milestones
+
+| Milestone | Deliverable | Owner | Success Criteria |
+|---|---|---|---|
+| P5-K1 | Installer for Windows + Linux | Packaging Engineer | `msi` (Windows) + `.deb` + `.rpm` (Linux) tested on clean VMs |
+| P5-K2 | Updated documentation | Technical Writer | All docs current; operator manual, API reference, architecture |
+| P5-K3 | Release notes + changelog | Technical Writer | `CHANGELOG.md` v2.1.0; `HISTORY.md` with all versions |
+| P5-K4 | Security review sign-off | CISO | External firm sign-off letter; risk assessment approved |
+| P5-K4 | Pricing + packaging model | Product Manager | Tiered pricing (SMB, Enterprise); trial period config |
+
+### 6.2 Detailed Tasks
+
+#### Task 5.1: Installer Creation
+
+```bash
+# Windows installer (Inno Setup)
+; Iscc script generates setup.exe
+; Features: auto-start service, create shortcut, add to PATH option
+; Silent mode: /SILENT or /VERYSILENT
+
+# Linux installer (NSIS or system package)
+; .deb package: dpkg-deb build
+; .rpm package: rpmbuild with spec file
+; systemd unit: canaryguard.service
+
+# Installer test on:
+; - Windows 10 (64-bit, Home/Pro/Enterprise)
+; - Windows 11 (64-bit)
+; - Ubuntu 22.04 LTS (64-bit)
+; - Debian 12 (64-bit)
+; - CentOS 8 (64-bit) - EOL, consider Rocky Linux 9
+```
+
+#### Task 5.2: Pricing & Packaging
+
+| Tier | SMB (≤ 50 endpoints) | Enterprise (51-500 endpoints) | Enterprise+ (501+ endpoints) |
+|---|---|---|---|
+| Price/year | $999 | $4,999 | Custom quote |
+| Endpoints | Up to 50 | Up to 500 | Unlimited+ |
+| Agents | 1 per endpoint | 1 per endpoint | 1 per endpoint |
+| Backend HA | Single node | Primary + 1 replica | Active-active 3-node cluster |
+| Support | Email forum | Email + phone (8h business) | 24/7 phone + dedicated TAM |
+| SLA | 99.5% uptime | 99.9% uptime | 99.99% uptime |
+| Features | All demo + basic | All + advanced analytics | All + AI advisor tuning, custom rules |
+
+### 6.3 Deliverables
+
+- `installers/CanaryGuard_SMB_Windows.msi`
+- `installers/CanaryGuard_SMB_Linux.deb`
+- `installers/CanaryGuard_Enterprise_Linux.rpm`
+- `CHANGELOG.md` v2.1.0
+- `HISTORY.md` (all versions)
+- `PRICING.md` new file
+- `LICENSE` (commercial license text, separate from MIT core)
+- `PRODUCT_TERMS.md` new file (terms of service, SLA, data retention)
+- Updated `OPERATIONS.md` with commercial deployment guide
+
+### 6.4 Risks & Mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Installer bugs on specific OS versions | Test on 6 OS versions × 2 architectures = 12 VM test matrices |
+| Pricing too low/high | Market research; A/B test with pilot customers; adjust after 3 months |
+| Security review delays | Begin review in Phase 4; have "demo quality" release ready for Phase 5 launch |
+| Competitor release during window | Focus on differentiation (deception tech, snapshot recovery, audit chain) |
+
+---
+
+## 7. RESOURCES & BUDGET
+
+| Category | Item | Cost (Est.) | Owner |
+|---|---|---|---|
+| Personnel | Senior Rust Engineer (12 weeks) | $30,000 | CTO |
+| Personnel | ML Engineer (8 weeks) | $20,000 | ML Lead |
+| Personnel | DevOps Engineer (10 weeks) | $25,000 | DevOps Lead |
+| Personnel | Security Engineer (8 weeks) | $20,000 | Security Lead |
+| Personnel | Technical Writer (6 weeks) | $12,000 | Doc Lead |
+| Infrastructure | Cloud instances (gRPC service, MinIO) | $2,000 | DevOps |
+| Licenses | `pyo3` commercial (if needed), MinIO | $500 | DevOps |
+| External Services | Pen test firm (1 engagement) | $15,000 | CISO |
+| Total | | **~$102,500** | |
+
+---
+
+## 7. SUCCESS CRITERIA
+
+### 7.1 Technical Success Criteria
+
+| Criterion | Target | Measurement |
+|---|---|---|
+| Rust agent stability | < 0.1% crash rate per 1,000 hours | Production monitoring |
+| Feature parity Python == Rust | > 95% match on feature dict | Automated weekly comparison |
+| gRPC latency | < 100ms per RPC (p95) | Instrumented metrics |
+| Model accuracy retention | > 85% vs original sklearn | Test set comparison |
+| Installer success rate | > 95% on clean VMs | VM test matrix results |
+| Security review | 0 critical findings; ≤ 5 medium | External firm report |
+
+### 7.2 Business Success Criteria
+
+| Criterion | Target | Measurement |
+|---|---|---|
+| SMB tier adoption | 10 paying customers in 6 months | CRM records |
+| Enterprise trial conversions | 3 of 5 trials → paying customers | Sales pipeline |
+| Customer satisfaction (CSAT) | > 80% | Post-interaction surveys |
+| Churn rate | < 5% annually | CRM records |
+| Time-to-value (TTV) | < 30 minutes from install to first dashboard view | User testing metrics |
+
+### 7.3 Quality Success Criteria
+
+| Criterion | Target | Measurement |
+|---|---|---|
+| Test coverage | > 90% Python, > 80% Rust | `pytest --cov`, `criterion` profiles |
+| Code complexity | < 10 average cyclomatic complexity | `radon` analysis |
+| Technical debt | < 20 "P0" items remaining | Debt inventory tracked |
+| Documentation completeness | > 90% of public API documented | Docstring coverage |
+
+---
+
+## 8. FEEDBACK LOOPS
+
+### 8.1 Internal Feedback
+
+| Frequency | Mechanism | Owner |
+|---|---|---|
+| Daily | Standup meeting (15 min) | Scrum Master |
+| Weekly | Sprint review + demo (1 hr) | Product Owner |
+| Bi-weekly | Technical retrospective (90 min) | Engineering Lead |
+| Monthly | Leadership review (2 hr) | CTO / CISO |
+
+### 8.2 External Feedback
+
+| Frequency | Mechanism | Owner |
+|---|---|---|
+| Beta customers | Weekly check-in call + feature request form | Product Owner |
+| Pilot customers | Bi-weekly review + NPS survey | Customer Success |
+| Security researchers | Report vulnerability form + 90-day disclosure | CISO |
+| Community | GitHub Discussions + feature votes | Product Manager |
+
+### 8.3 Feedback-Driven Prioritization
+
+- Use Weighted Shortest Job First (WSJF) to prioritize backlog items
+- Quarterly re-evaluation of roadmap based on feedback metrics
+- Feature factory vs. platform balance maintained at 70/30 ratio
+
+---
+
+## 9. RISK REGISTER
+
+| ID | Risk | Likelihood | Impact | Mitigation | Owner |
+|---|---|---|---|---|---|
+| R-001 | Rust agent FFI crashes Python process | Medium | High | Rigorous fuzz testing; process isolation; watchdog restart | Rust Lead |
+| R-002 | gRPC schema drift breaks compatibility | Medium | Medium | Version pinning; additive changes only; compatibility test suite | Backend Lead |
+| R-003 | Model accuracy degrades over time | Medium | Medium | Monthly retraining schedule; accuracy monitoring dashboard | ML Engineer |
+| R-004 | Pen test findings exceed remediation budget | Low | High | Phased remediation; document accepted risks; insurance | CISO |
+| R-005 | Installer fails on specific OS patch level | Low | Medium | Test matrix; maintain compatibility matrix; quick rollback | Packaging Engineer |
+| R-006 | Pricing model misaligned with market | Medium | Medium | Pre-launch beta; A/B test; adjust after 3 months | Product Manager |
+| R-006 | Documentation out of sync with code | Medium | Low | CI gate: `mdl` (markdown lint) + link check; auto-generate from docstrings | Technical Writer |
+
+---
+
+## 10. CONCLUSION
+
+This roadmap provides a structured, risk-mitigated path from CanaryGuard's current demonstration-quality state to a commercially viable, cross-platform ransomware detection and recovery platform. The 20-week timeline is aggressive but achievable with the specified resource allocation and clear milestones.
+
+Key success factors:
+1. **Rust agent FFI bridge** stability and feature parity with Python implementation
+2. **ONNX model conversion** retaining >85% accuracy
+3. **gRPC API** with low latency and schema stability
+4. **Security review** passing with 0 critical findings
+5. **Installer quality** across all target platforms
+6. **Pricing model** validated with pilot customers
+
+The roadmap maintains CanaryGuard's core value proposition—deception-driven detection, encrypted snapshots, and audit integrity—while incrementally adding production-grade capabilities. Each phase delivers market-ready functionality, ensuring the project remains viable and valuable at every stage.
+
+---
+
+## 11. NEXT IMMEDIATE STEPS
+
+| Priority | Action | Owner | Target Completion |
+|---|---|---|---|
+| P0 | Set up Pydantic settings migration (Task 1.1) | Python Lead | Week 1 |
+| P0 | Create `tests/test_config.py` | Python Lead | Week 1 |
+| P0 | Update `.env.example` with all new settings | Python Lead | Week 1 |
+| P1 | Scaffold Rust agent directory structure | Senior Rust Engineer | Week 3 |
+| P1 | Implement ETW + inotify event collection | Rust Engineer | Week 5 |
+| P2 | Define gRPC proto service | Backend Lead | Week 7 |
+| P2 | Begin ONNX model conversion | ML Engineer | Week 7 |
+| P3 | Schedule external penetration test | CISO | Week 9 |
+| P4 | Begin signed update pipeline research | DevOps Engineer | Week 11 |
+| P5 | Begin installer testing on Windows VMs | Packaging Engineer | Week 15 |
+
+---
+
+## 12. FEEDBACK & CONTINUOUS IMPROVEMENT
+
+This roadmap is a living document and will be updated based on:
+- Sprint reviews and retrospectives
+- Customer feedback from beta/pilot programs
+- External security audit findings
+- competitor feature releases
+- Changes in the cybersecurity threat landscape
+- Updates to Python/Rust ecosystems and dependencies
+
+Quarterly roadmap review meetings will be held to reassess priorities, adjust timelines, and ensure alignment with business objectives and market conditions.
+
+---
+
+*This roadmap is proprietary to the CanaryGuard project and should be treated as confidential. Unauthorized distribution or modification is prohibited.*

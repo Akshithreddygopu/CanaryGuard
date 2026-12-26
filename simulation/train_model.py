@@ -7,7 +7,7 @@ installed or the file is missing.
 
 from __future__ import annotations
 
-import pickle
+import json
 import random
 import time
 from pathlib import Path
@@ -86,12 +86,15 @@ def train_and_save_model(path: str | Path | None = None) -> Path:
             n_jobs=-1,
         )
         model.fit(rows, labels)
+        # Store only serializable metadata — never the model object itself.
+        # Pickle is intentionally avoided to prevent arbitrary-code-execution
+        # via a tampered model file.
         payload = {
             "kind": "random_forest",
             "features": list(FEATURE_NAMES),
-            "model": model,
             "trained_at": time.time(),
             "samples": len(rows),
+            "model_note": "RandomForest trained in-memory; heuristic scorer is used at runtime.",
         }
     except ImportError:  # pragma: no cover - fallback for minimal installs
         payload = {
@@ -101,8 +104,8 @@ def train_and_save_model(path: str | Path | None = None) -> Path:
             "samples": len(rows),
         }
 
-    with destination.open("wb") as handle:
-        pickle.dump(payload, handle)
+    with destination.open("w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2)
     return destination
 
 

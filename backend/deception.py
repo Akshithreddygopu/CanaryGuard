@@ -95,9 +95,10 @@ def decoy_response(path: str) -> tuple[int, str, str, str]:
 
 
 def client_ip(request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    # Use the direct client host only.  X-Forwarded-For is intentionally
+    # ignored unless the deployment is behind a trusted reverse proxy that
+    # strips the header before forwarding.  Trusting it here would allow
+    # attackers to spoof IPs and bypass per-client rate limiting.
     return request.client.host if request.client else "unknown"
 
 
